@@ -36,11 +36,14 @@ struct CycleModeIntent: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult {
         let battery = BatteryHelper.currentStatus()
+        let systemInfo = await SystemInfoHelper.snapshot()
         for activity in Activity<MyIslandAttributes>.activities {
             var newState = activity.content.state
             newState.mode = newState.mode.next()
             newState.batteryLevel = battery.level
             newState.isCharging = battery.isCharging
+            // Giữ tên máy/chip người dùng đã sửa tay, chỉ làm mới số liệu.
+            newState.applySystemInfo(systemInfo, preserveDeviceIdentity: true)
             let content = ActivityContent(state: newState, staleDate: nil)
             await activity.update(content)
         }
@@ -95,16 +98,18 @@ struct ToggleTodoIntent: LiveActivityIntent {
 
 @available(iOS 17.0, *)
 struct RefreshBatteryIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource = "Làm mới phần trăm pin"
+    static var title: LocalizedStringResource = "Làm mới pin và thông tin hệ thống"
 
     init() {}
 
     func perform() async throws -> some IntentResult {
         let battery = BatteryHelper.currentStatus()
+        let systemInfo = await SystemInfoHelper.snapshot()
         for activity in Activity<MyIslandAttributes>.activities {
             var newState = activity.content.state
             newState.batteryLevel = battery.level
             newState.isCharging = battery.isCharging
+            newState.applySystemInfo(systemInfo, preserveDeviceIdentity: true)
             let content = ActivityContent(state: newState, staleDate: nil)
             await activity.update(content)
         }

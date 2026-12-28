@@ -42,6 +42,18 @@ struct ContentView: View {
     @State private var batteryLevel: Int = 85
     @State private var isCharging: Bool = false
 
+    // Thông tin hệ thống (chế độ Hệ thống)
+    @State private var sysWifiOn: Bool? = nil
+    @State private var sysBluetoothOn: Bool? = nil
+    @State private var sysCellularOn: Bool? = nil
+    @State private var sysBrightness: Int? = nil
+    @State private var sysDiskUsedGB: Double? = nil
+    @State private var sysDiskTotalGB: Double? = nil
+    @State private var sysDeviceName: String = ""
+    @State private var sysChipName: String = ""
+    @State private var sysOSVersion: String? = nil
+    @State private var isLoadingSystemInfo: Bool = false
+
     @State private var counterValue: Int = 0
     @State private var showCounter: Bool = false
 
@@ -106,7 +118,16 @@ struct ContentView: View {
             showTodos: showTodos,
             todos: todos,
             showLauncher: showLauncher,
-            shortcuts: shortcuts
+            shortcuts: shortcuts,
+            sysWifiOn: sysWifiOn,
+            sysBluetoothOn: sysBluetoothOn,
+            sysCellularOn: sysCellularOn,
+            sysBrightness: sysBrightness,
+            sysDiskUsedGB: sysDiskUsedGB,
+            sysDiskTotalGB: sysDiskTotalGB,
+            sysDeviceName: sysDeviceName.isEmpty ? nil : sysDeviceName,
+            sysChipName: sysChipName.isEmpty ? nil : sysChipName,
+            sysOSVersion: sysOSVersion
         )
     }
 
@@ -184,14 +205,17 @@ struct ContentView: View {
                         }
                     }
 
-                    // Chế độ hiển thị (Lưới 3x2 gọn gàng)
-                    Section(header: Text("Chế độ góc phải Đảo động")) {
+                    // Chế độ hiển thị (Lưới 3 cột)
+                    Section(header: Text("Chế độ hiển thị Đảo động")) {
                         LazyVGrid(columns: modeColumns, spacing: 8) {
                             ForEach(IslandDisplayMode.allCases, id: \.self) { item in
                                 Button(action: {
                                     mode = item
                                     if item == .battery {
                                         refreshLocalBattery()
+                                    }
+                                    if item == .system {
+                                        Task { await refreshSystemInfo() }
                                     }
                                 }) {
                                     Text(item.rawValue)
@@ -257,6 +281,71 @@ struct ContentView: View {
                                 }
                                 .buttonStyle(.bordered)
                             }
+                        }
+                    }
+
+                    // Thông tin hệ thống (lưới 4x2 như ảnh widget)
+                    if mode == .system {
+                        Section(
+                            header: Text("Thông tin hệ thống trên đảo"),
+                            footer: Text("Chạm giữ đảo để xem lưới đầy đủ: giờ, Wi-Fi, Bluetooth, Cell, độ sáng, Disk, model/chip và iOS; ngày ở cụm trái, pin ở cụm phải. Wi-Fi/Cell hiện On khi đang kết nối mạng đó (iOS không cho app biết công tắc trong Cài đặt). Số liệu chỉ làm mới khi bấm Cập nhật trong app hoặc nút làm mới trên đảo, không tự chạy nền liên tục. Checklist, Phím tắt App và Counter tự ẩn ở chế độ này để nhường chỗ cho lưới.")
+                        ) {
+                            HStack {
+                                Label(
+                                    "Pin \(batteryLevel)%\(isCharging ? " (Đang sạc)" : "")",
+                                    systemImage: isCharging ? "battery.100.bolt" : "battery.75"
+                                )
+                                .foregroundColor(batteryLevel <= 20 && !isCharging ? .red : .green)
+                                Spacer()
+                                if let brightness = sysBrightness {
+                                    Label("\(brightness)%", systemImage: "sun.max.fill")
+                                        .foregroundColor(.yellow)
+                                }
+                            }
+
+                            HStack(spacing: 14) {
+                                Label(sysWifiOn == true ? "Wi-Fi On" : "Wi-Fi Off", systemImage: "wifi")
+                                    .foregroundColor(sysWifiOn == true ? .blue : .secondary)
+                                Text(sysBluetoothOn == nil ? "BT —" : (sysBluetoothOn == true ? "BT On" : "BT Off"))
+                                    .foregroundColor(sysBluetoothOn == true ? .blue : .secondary)
+                                Label(sysCellularOn == true ? "Cell On" : "Cell Off", systemImage: "cellularbars")
+                                    .foregroundColor(sysCellularOn == true ? .green : .secondary)
+                            }
+                            .font(.subheadline.bold())
+
+                            if let used = sysDiskUsedGB, let total = sysDiskTotalGB, total > 0 {
+                                Label(
+                                    String(format: "Disk %.2fGB/%.2fGB", used, total),
+                                    systemImage: "internaldrive.fill"
+                                )
+                                .font(.subheadline)
+                            }
+
+                            TextField("Tên máy (tự nhận từ máy)", text: $sysDeviceName)
+                                .autocorrectionDisabled(true)
+                            TextField("Chip (tự nhận từ máy)", text: $sysChipName)
+                                .autocorrectionDisabled(true)
+
+                            if let osVersion = sysOSVersion {
+                                Text("iOS \(osVersion)")
+                                    .font(.footnote)
+                                    .foregroundColor(.secondary)
+                            }
+
+                            Button(action: {
+                                Task { await refreshSystemInfo(preserveDeviceIdentity: false) }
+                            }) {
+                                HStack {
+                                    if isLoadingSystemInfo {
+                                        ProgressView()
+                                            .padding(.trailing, 6)
+                                        Text("Đang đọc thông tin máy...")
+                                    } else {
+                                        Label("Đọc lại thông tin máy", systemImage: "arrow.clockwise")
+                                    }
+                                }
+                            }
+                            .disabled(isLoadingSystemInfo)
                         }
                     }
 
@@ -658,6 +747,37 @@ struct ContentView: View {
         isCharging = info.isCharging
     }
 
+    /// Đọc lại pin + thông tin máy. Mặc định giữ tên máy/chip đã sửa tay;
+    /// nút "Đọc lại thông tin máy" truyền preserveDeviceIdentity: false để lấy lại theo máy thật.
+    func refreshSystemInfo(preserveDeviceIdentity: Bool = true) async {
+        await MainActor.run { isLoadingSystemInfo = true }
+        let snapshot = await SystemInfoHelper.snapshot()
+        let battery = BatteryHelper.currentStatus()
+        await MainActor.run {
+            batteryLevel = battery.level
+            isCharging = battery.isCharging
+            sysWifiOn = snapshot.wifiConnected
+            sysBluetoothOn = snapshot.bluetoothOn
+            sysCellularOn = snapshot.cellularConnected
+            sysBrightness = snapshot.brightnessPercent
+            sysDiskUsedGB = snapshot.diskUsedGB
+            sysDiskTotalGB = snapshot.diskTotalGB
+            if !preserveDeviceIdentity || sysDeviceName.isEmpty {
+                sysDeviceName = snapshot.deviceName
+            }
+            if !preserveDeviceIdentity || sysChipName.isEmpty {
+                sysChipName = snapshot.chipName
+            }
+            sysOSVersion = snapshot.osVersion
+            if expandedTitle.isEmpty || expandedTitle == "iPhone" {
+                expandedTitle = sysDeviceName
+            }
+            isLoadingSystemInfo = false
+            recalculatePayloadAndPhoto()
+            saveLastConfig()
+        }
+    }
+
     func quickTimerButton(label: String, mins: Int, secs: Int) -> some View {
         Button(label) {
             countdownMinutes = mins
@@ -696,10 +816,22 @@ struct ContentView: View {
         todos = s.todos.isEmpty ? MyIslandAttributes.ContentState.defaultTodos : s.todos
         showLauncher = s.showLauncher
         shortcuts = s.shortcuts.isEmpty ? MyIslandAttributes.ContentState.defaultShortcuts : s.shortcuts
+        sysWifiOn = s.sysWifiOn
+        sysBluetoothOn = s.sysBluetoothOn
+        sysCellularOn = s.sysCellularOn
+        sysBrightness = s.sysBrightness
+        sysDiskUsedGB = s.sysDiskUsedGB
+        sysDiskTotalGB = s.sysDiskTotalGB
+        sysDeviceName = s.sysDeviceName ?? ""
+        sysChipName = s.sysChipName ?? ""
+        sysOSVersion = s.sysOSVersion
         countdownMinutes = preset.countdownMinutes
         countdownSeconds = preset.countdownSeconds
         cityName = preset.cityName
         recalculatePayloadAndPhoto()
+        if mode == .system {
+            Task { await refreshSystemInfo() }
+        }
         saveLastConfig()
         statusMessage = "Đã nạp Preset '\(preset.name)'. Bấm Cập nhật để đẩy lên Đảo!"
     }
@@ -765,6 +897,10 @@ struct ContentView: View {
                 statusMessage = "Bạn chưa bật quyền Live Activities trong Cài đặt iPhone."
             }
             return
+        }
+
+        if mode == .system {
+            await refreshSystemInfo()
         }
 
         let optimized = currentPreviewState.optimizedForLiveActivity(masterImageData: masterImageData)
@@ -923,6 +1059,9 @@ struct IslandLivePreviewHeader: View {
                         }
 
                         VStack(spacing: 7) {
+                            if state.mode == .system {
+                                SystemInfoGridView(state: state)
+                            } else {
                             VStack(spacing: 2) {
                                 Text(state.expandedTitle.isEmpty ? "Hoàng Linh's Island Studio" : state.expandedTitle)
                                     .font(.system(.subheadline, design: state.fontStyle.design).bold())
@@ -1006,6 +1145,7 @@ struct IslandLivePreviewHeader: View {
                                         }
                                     }
                                 }
+                            }
                             }
                         }
                         .padding(.horizontal, 12)
@@ -1179,6 +1319,20 @@ struct IslandLivePreviewHeader: View {
                     .font(font)
                     .foregroundColor(state.batteryLevel <= 20 && !state.isCharging ? .red : .green)
             }
+        case .system:
+            HStack(spacing: 2) {
+                if state.isCharging {
+                    Image(systemName: "bolt.fill").font(.caption2)
+                }
+                Text(compact ? "\(state.batteryLevel)%" : "Battery:\(state.batteryLevel)%")
+                    .font(font)
+                    .lineLimit(1)
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(state.batteryLevel <= 20 && !state.isCharging ? Color.red : Color.green)
+            .clipShape(Capsule())
         }
     }
 }

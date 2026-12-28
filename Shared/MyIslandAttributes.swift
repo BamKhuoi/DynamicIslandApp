@@ -9,6 +9,7 @@ enum IslandDisplayMode: String, Codable, CaseIterable, Hashable {
     case countdown = "Đếm ngược"
     case stopwatch = "Bấm giờ"
     case battery = "Pin"
+    case system = "Hệ thống"
 
     func next() -> IslandDisplayMode {
         let all = Self.allCases
@@ -209,6 +210,19 @@ struct MyIslandAttributes: ActivityAttributes {
         var showLauncher: Bool
         var shortcuts: [QuickShortcut]
 
+        // Thông tin hệ thống (chế độ .system, kiểu trong ảnh widget).
+        // Để Optional + mặc định nil: preset/last-config cũ (chưa có các key này)
+        // vẫn decode được, và khi không dùng thì JSON tự bỏ qua để tiết kiệm payload 4KB.
+        var sysWifiOn: Bool? = nil
+        var sysBluetoothOn: Bool? = nil
+        var sysCellularOn: Bool? = nil
+        var sysBrightness: Int? = nil
+        var sysDiskUsedGB: Double? = nil
+        var sysDiskTotalGB: Double? = nil
+        var sysDeviceName: String? = nil
+        var sysChipName: String? = nil
+        var sysOSVersion: String? = nil
+
         enum CodingKeys: String, CodingKey {
             case compactText = "a"
             case expandedTitle = "b"
@@ -239,6 +253,15 @@ struct MyIslandAttributes: ActivityAttributes {
             case todos = "td"
             case showLauncher = "sl"
             case shortcuts = "sc"
+            case sysWifiOn = "wa"
+            case sysBluetoothOn = "bt"
+            case sysCellularOn = "ce"
+            case sysBrightness = "br"
+            case sysDiskUsedGB = "du"
+            case sysDiskTotalGB = "dt"
+            case sysDeviceName = "dn"
+            case sysChipName = "ch"
+            case sysOSVersion = "os"
         }
 
         var safeCountdownRange: ClosedRange<Date> {
@@ -256,6 +279,27 @@ struct MyIslandAttributes: ActivityAttributes {
             isUltraSharpMode: Bool
         ) {
             var slim = self
+
+            if slim.mode == .system {
+                // Lưới hệ thống thay chỗ tiêu đề phụ/Checklist/Phím tắt/Counter ở mặt dưới đảo,
+                // nên bỏ chúng khỏi payload để nhường chỗ cho thông tin máy + ảnh.
+                slim.showTodos = false
+                slim.todos = []
+                slim.showLauncher = false
+                slim.shortcuts = []
+                slim.showCounter = false
+            } else {
+                // Không hiện lưới hệ thống thì không gửi kèm thông tin máy.
+                slim.sysWifiOn = nil
+                slim.sysBluetoothOn = nil
+                slim.sysCellularOn = nil
+                slim.sysBrightness = nil
+                slim.sysDiskUsedGB = nil
+                slim.sysDiskTotalGB = nil
+                slim.sysDeviceName = nil
+                slim.sysChipName = nil
+                slim.sysOSVersion = nil
+            }
 
             if !slim.showTodos {
                 slim.todos = []
@@ -485,6 +529,45 @@ struct IslandPreset: Codable, Identifiable, Equatable {
                 bgColor2Hex: "10B981",
                 fontStyle: .monospaced,
                 mode: .battery,
+                weatherInfo: "26°C",
+                countdownStart: Date(),
+                countdownEnd: Date().addingTimeInterval(600),
+                stopwatchStart: Date(),
+                batteryLevel: 85,
+                isCharging: false,
+                counter: 0,
+                showCounter: false,
+                showTodos: false,
+                todos: MyIslandAttributes.ContentState.defaultTodos,
+                showLauncher: false,
+                shortcuts: MyIslandAttributes.ContentState.defaultShortcuts
+            ),
+            countdownMinutes: 10,
+            countdownSeconds: 0,
+            cityName: "Hanoi",
+            isBuiltIn: true
+        ),
+        IslandPreset(
+            id: "builtin-system",
+            name: "Hệ thống",
+            state: MyIslandAttributes.ContentState(
+                compactText: "SYS",
+                expandedTitle: "iPhone",
+                expandedSubtitle: "Thông tin hệ thống",
+                iconSource: .symbol,
+                iconName: "iphone",
+                emojiText: "📱",
+                customImageData: nil,
+                photoIsCircle: true,
+                iconColorHex: "30D158",
+                textColorHex: "FFFFFF",
+                keylineColorHex: "30D158",
+                useKeyline: true,
+                bgStyle: .glass,
+                bgColorHex: "0EA5E9",
+                bgColor2Hex: "2563EB",
+                fontStyle: .rounded,
+                mode: .system,
                 weatherInfo: "26°C",
                 countdownStart: Date(),
                 countdownEnd: Date().addingTimeInterval(600),

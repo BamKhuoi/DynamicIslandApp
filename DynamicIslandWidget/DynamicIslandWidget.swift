@@ -146,6 +146,22 @@ struct IslandMetricView: View {
                 }
                 BatteryGaugeView(level: state.batteryLevel, isCharging: state.isCharging, compact: compact)
             }
+        case .system:
+            // Viên pin xanh như trong ảnh; dạng thu gọn chỉ còn phần trăm.
+            HStack(spacing: 2) {
+                if state.isCharging {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: compact ? 8 : 10, weight: .bold))
+                }
+                Text(compact ? "\(state.batteryLevel)%" : "Battery:\(state.batteryLevel)%")
+                    .font(.system(size: compact ? 11 : 12, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, compact ? 5 : 8)
+            .padding(.vertical, compact ? 2 : 4)
+            .background(state.batteryLevel <= 20 && !state.isCharging ? Color.red : Color.green)
+            .clipShape(Capsule())
         }
     }
 }
@@ -371,7 +387,11 @@ struct DynamicIslandWidgetLiveActivity: Widget {
                     .tint(iconColor)
                 }
 
-                if state.showTodos {
+                if state.mode == .system {
+                    SystemInfoGridView(state: state)
+                }
+
+                if state.mode != .system && state.showTodos {
                     let activeTodos = state.todos.filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }
                     if !activeTodos.isEmpty {
                         VStack(alignment: .leading, spacing: 5) {
@@ -405,7 +425,7 @@ struct DynamicIslandWidgetLiveActivity: Widget {
                 }
 
                 HStack(spacing: 8) {
-                    if state.showCounter {
+                    if state.mode != .system && state.showCounter {
                         if #available(iOS 17.0, *) {
                             HStack(spacing: 8) {
                                 Button(intent: CounterIntent(delta: -1)) {
@@ -445,10 +465,10 @@ struct DynamicIslandWidgetLiveActivity: Widget {
                         }
                     }
 
-                    if state.mode == .battery {
+                    if state.mode == .battery || state.mode == .system {
                         if #available(iOS 17.0, *) {
                             Button(intent: RefreshBatteryIntent()) {
-                                Label("Cập nhật Pin", systemImage: "arrow.clockwise")
+                                Label(state.mode == .system ? "Cập nhật" : "Cập nhật Pin", systemImage: "arrow.clockwise")
                                     .font(.caption2.bold())
                                     .foregroundColor(.white)
                                     .padding(.horizontal, 10)
@@ -511,6 +531,10 @@ struct DynamicIslandWidgetLiveActivity: Widget {
             return DynamicIsland {
                 // Cụm TRÁI camera: Khung vuông bo góc đồng tâm khi chọn ảnh vuông, tròn khi chọn Avatar/Icon
                 DynamicIslandExpandedRegion(.leading) {
+                    if state.mode == .system {
+                        SystemDateTileView(state: state)
+                            .padding(.leading, 2)
+                    } else {
                     IslandIconView(state: state, size: 28)
                         .padding(3)
                         .background {
@@ -525,6 +549,7 @@ struct DynamicIslandWidgetLiveActivity: Widget {
                             }
                         }
                         .padding(.leading, 2)
+                    }
                 }
 
                 // Cụm PHẢI camera: Gọn chiều cao để nhường tối đa không gian cho phần dưới
@@ -539,7 +564,7 @@ struct DynamicIslandWidgetLiveActivity: Widget {
                                 }
                                 .buttonStyle(.plain)
                             }
-                        } else if state.mode == .battery {
+                        } else if state.mode == .battery || state.mode == .system {
                             if #available(iOS 17.0, *) {
                                 Button(intent: RefreshBatteryIntent()) {
                                     Image(systemName: "arrow.clockwise.circle.fill")
@@ -569,6 +594,13 @@ struct DynamicIslandWidgetLiveActivity: Widget {
 
                 // Thân Đảo mở rộng: Tự động co gọn bố cục khi bật Phím tắt App / Checklist để không bị cắt tên
                 DynamicIslandExpandedRegion(.bottom) {
+                    if state.mode == .system {
+                        SystemInfoGridView(state: state)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity)
+                            .background(ExpandedGlassPanelSurface(state: state, cornerRadius: 18))
+                    } else {
                     let hasTitle = !state.expandedTitle.trimmingCharacters(in: .whitespaces).isEmpty
                     let hasSubtitle = !state.expandedSubtitle.trimmingCharacters(in: .whitespaces).isEmpty
                     let activeTodos = state.showTodos
@@ -723,6 +755,7 @@ struct DynamicIslandWidgetLiveActivity: Widget {
                     .padding(.vertical, isDense ? 6 : 10)
                     .frame(maxWidth: .infinity)
                     .background(ExpandedGlassPanelSurface(state: state, cornerRadius: 18))
+                    }
                 }
             } compactLeading: {
                 IslandIconView(state: state, size: 20)
