@@ -254,22 +254,30 @@ struct SystemDateTileView: View {
         let weekday = weekdays[max(0, min(6, calendar.component(.weekday, from: now) - 1))]
         let day = calendar.component(.day, from: now)
 
+        // Gọn chiều cao: ô ngày càng thấp thì mặt dưới đảo càng có chỗ,
+        // tránh bị cắt hàng thứ hai của lưới như bản đầu.
         VStack(spacing: 0) {
             Text(month)
-                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                .font(.system(size: 8, weight: .semibold, design: .rounded))
                 .foregroundColor(.white.opacity(0.75))
             Text("\(day)")
-                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .font(.system(size: 16, weight: .bold, design: .rounded))
                 .foregroundColor(.white)
                 .lineLimit(1)
             Text(weekday)
-                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                .font(.system(size: 8, weight: .semibold, design: .rounded))
                 .foregroundColor(Color(hex: state.iconColorHex))
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Color.white.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background {
+            if state.activeSkin == .none {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(Color.white.opacity(0.12))
+            } else {
+                IslandSkinBackground(skin: state.activeSkin, cornerRadius: 11)
+            }
+        }
     }
 }
 
@@ -281,10 +289,14 @@ struct SystemDateTileView: View {
 
 struct SystemInfoGridView: View {
     let state: MyIslandAttributes.ContentState
+    /// true khi nằm ở mặt dưới Dynamic Island mở rộng: ô thấp hơn hẳn để
+    /// cả hai hàng nằm trọn trong đảo. Màn hình khóa / xem trước trong app
+    /// giữ kích thước thoáng hơn (dense = false).
+    var dense: Bool = false
 
     var body: some View {
-        VStack(spacing: 5) {
-            HStack(spacing: 5) {
+        VStack(spacing: dense ? 4 : 5) {
+            HStack(spacing: dense ? 4 : 5) {
             // Giờ: đếm trực tiếp bằng timer từ đầu ngày (giống chế độ Đồng hồ sẵn có)
             tile(symbol: "clock.fill", symbolText: nil, title: "Time", color: .white) {
                 Text(Calendar.current.startOfDay(for: Date()), style: .timer)
@@ -308,7 +320,7 @@ struct SystemInfoGridView: View {
             }
 
             }
-            HStack(spacing: 5) {
+            HStack(spacing: dense ? 4 : 5) {
             tile(symbol: "sun.max.fill", symbolText: nil, title: "Light", color: .yellow) {
                 Text(state.sysBrightness.map { "\($0)%" } ?? "—")
                     .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -397,29 +409,36 @@ struct SystemInfoGridView: View {
         color: Color,
         @ViewBuilder value: () -> Content
     ) -> some View {
-        VStack(spacing: 1) {
-            if let symbol {
-                Image(systemName: symbol)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(color)
-                    .frame(height: 14)
-            } else if let symbolText {
-                Text(symbolText)
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .foregroundColor(color)
-                    .frame(height: 14)
+        // Icon và nhãn nằm cùng một hàng, giá trị ở hàng dưới: ô chỉ còn
+        // hai hàng chữ thay vì ba, đủ thấp để hai hàng lưới vừa trong đảo.
+        VStack(spacing: dense ? 2 : 3) {
+            HStack(spacing: 3) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: dense ? 10 : 12, weight: .semibold))
+                        .foregroundColor(color)
+                } else if let symbolText {
+                    Text(symbolText)
+                        .font(.system(size: dense ? 9 : 11, weight: .heavy, design: .rounded))
+                        .foregroundColor(color)
+                }
+                Text(title)
+                    .font(.system(size: dense ? 8 : 9, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.65))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
-            Text(title)
-                .font(.system(size: 8, weight: .medium, design: .rounded))
-                .foregroundColor(.white.opacity(0.7))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            .frame(height: dense ? 12 : 15)
             value()
         }
-        .frame(maxWidth: .infinity, minHeight: 46)
+        .frame(maxWidth: .infinity, minHeight: dense ? 34 : 48)
         .padding(.horizontal, 3)
-        .padding(.vertical, 4)
-        .background(Color.white.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.vertical, dense ? 3 : 5)
+        .background(Color.white.opacity(0.11))
+        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.7)
+        }
     }
 }

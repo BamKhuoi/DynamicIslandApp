@@ -27,6 +27,7 @@ struct ContentView: View {
     @State private var keylineColor: Color = Color(hex: "38BDF8")
     @State private var useKeyline: Bool = true
 
+    @State private var skin: IslandSkin = .none
     @State private var bgStyle: IslandBackgroundStyle = .glass
     @State private var bgColor: Color = Color(hex: "0EA5E9")
     @State private var bgColor2: Color = Color(hex: "7C3AED")
@@ -127,7 +128,8 @@ struct ContentView: View {
             sysDiskTotalGB: sysDiskTotalGB,
             sysDeviceName: sysDeviceName.isEmpty ? nil : sysDeviceName,
             sysChipName: sysChipName.isEmpty ? nil : sysChipName,
-            sysOSVersion: sysOSVersion
+            sysOSVersion: sysOSVersion,
+            skin: skin == .none ? nil : skin
         )
     }
 
@@ -516,6 +518,68 @@ struct ContentView: View {
                         }
                     }
 
+                    // Thư viện Skin Đảo
+                    Section(
+                        header: Text("Thư viện Skin Đảo"),
+                        footer: Text("Skin áp vào nền đảo mở rộng, cụm hai bên camera, viền đảo và nền màn hình khóa. Phần thân đen giữa đảo thu gọn là của hệ thống nên không đổi được. Máy không có Dynamic Island như iPhone 13 mini sẽ xem skin ở preview này và trên màn hình khóa.")
+                    ) {
+                        LazyVGrid(
+                            columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+                            spacing: 10
+                        ) {
+                            ForEach(IslandSkin.allCases, id: \.self) { item in
+                                Button(action: {
+                                    skin = item
+                                    recalculatePayloadAndPhoto()
+                                    saveLastConfig()
+                                    statusMessage = "Đã chọn skin '\(item.rawValue)'. Bấm Cập nhật để áp lên Đảo!"
+                                }) {
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        IslandSkinPreview(skin: item)
+                                        HStack(spacing: 4) {
+                                            Text(item.rawValue)
+                                                .font(.caption.bold())
+                                                .foregroundColor(.primary)
+                                                .lineLimit(1)
+                                            if skin == item {
+                                                Image(systemName: "checkmark.circle.fill")
+                                                    .font(.caption)
+                                                    .foregroundColor(item.accentColor)
+                                            }
+                                            Spacer()
+                                        }
+                                        Text(item.tagline)
+                                            .font(.caption2)
+                                            .foregroundColor(.secondary)
+                                            .lineLimit(2)
+                                            .multilineTextAlignment(.leading)
+                                    }
+                                    .padding(8)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Color.secondary.opacity(0.12))
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .stroke(skin == item ? item.accentColor : Color.clear, lineWidth: 2)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 4)
+
+                        if skin != .none {
+                            Button(action: {
+                                skin = .none
+                                recalculatePayloadAndPhoto()
+                                saveLastConfig()
+                                statusMessage = "Đã bỏ skin, về nền Mặc định. Bấm Cập nhật để áp lên Đảo!"
+                            }) {
+                                Label("Bỏ skin, về Mặc định", systemImage: "xmark.circle")
+                            }
+                        }
+                    }
+
                     Section(header: Text("Màu chữ, Icon & Viền Neon")) {
                         ColorPicker("Màu Icon / Thanh tiến trình", selection: $iconColor, supportsOpacity: false)
                         ColorPicker("Màu Chữ / Đồng hồ", selection: $textColor, supportsOpacity: false)
@@ -806,6 +870,7 @@ struct ContentView: View {
         textColor = Color(hex: s.textColorHex)
         keylineColor = Color(hex: s.keylineColorHex)
         useKeyline = s.useKeyline
+        skin = s.skin ?? .none
         bgStyle = s.bgStyle
         bgColor = Color(hex: s.bgColorHex)
         bgColor2 = Color(hex: s.bgColor2Hex)
@@ -1034,9 +1099,11 @@ struct IslandLivePreviewHeader: View {
     var body: some View {
         let iconColor = Color(hex: state.iconColorHex)
         let textColor = Color(hex: state.textColorHex)
-        let borderColor = state.useKeyline
-            ? Color(hex: state.keylineColorHex)
-            : Color(hex: state.bgColorHex).opacity(0.8)
+        let borderColor = state.activeSkin != .none
+            ? state.activeSkin.accentColor
+            : (state.useKeyline
+                ? Color(hex: state.keylineColorHex)
+                : Color(hex: state.bgColorHex).opacity(0.8))
 
         VStack(spacing: 6) {
             Group {
@@ -1222,6 +1289,9 @@ struct IslandLivePreviewHeader: View {
     }
     @ViewBuilder
     var previewOuterPill: some View {
+        if state.activeSkin != .none {
+            IslandSkinBackground(skin: state.activeSkin, cornerRadius: 999)
+        } else {
         let c1 = Color(hex: state.bgColorHex)
         let c2 = Color(hex: state.bgColor2Hex)
         switch state.bgStyle {
@@ -1239,10 +1309,14 @@ struct IslandLivePreviewHeader: View {
         case .gradient:
             Capsule().fill(LinearGradient(colors: [c1, c2], startPoint: .topLeading, endPoint: .bottomTrailing))
         }
+        }
     }
 
     @ViewBuilder
     var previewPanelBackground: some View {
+        if state.activeSkin != .none {
+            IslandSkinBackground(skin: state.activeSkin, cornerRadius: 20)
+        } else {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         let c1 = Color(hex: state.bgColorHex)
         let c2 = Color(hex: state.bgColor2Hex)
@@ -1260,6 +1334,7 @@ struct IslandLivePreviewHeader: View {
                     lineWidth: 1.0
                 )
             }
+        }
         }
     }
 

@@ -222,6 +222,7 @@ struct MyIslandAttributes: ActivityAttributes {
         var sysDeviceName: String? = nil
         var sysChipName: String? = nil
         var sysOSVersion: String? = nil
+        var skin: IslandSkin? = nil
 
         enum CodingKeys: String, CodingKey {
             case compactText = "a"
@@ -262,6 +263,7 @@ struct MyIslandAttributes: ActivityAttributes {
             case sysDeviceName = "dn"
             case sysChipName = "ch"
             case sysOSVersion = "os"
+            case skin = "sk"
         }
 
         var safeCountdownRange: ClosedRange<Date> {
@@ -279,6 +281,7 @@ struct MyIslandAttributes: ActivityAttributes {
             isUltraSharpMode: Bool
         ) {
             var slim = self
+            if slim.skin == .none { slim.skin = nil }
 
             if slim.mode == .system {
                 // Lưới hệ thống thay chỗ tiêu đề phụ/Checklist/Phím tắt/Counter ở mặt dưới đảo,

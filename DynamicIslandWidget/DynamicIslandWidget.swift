@@ -104,6 +104,16 @@ struct IslandMetricView: View {
     let state: MyIslandAttributes.ContentState
     let compact: Bool
 
+    private var batterySymbol: String {
+        switch state.batteryLevel {
+        case 76...100: return "battery.100"
+        case 51...75: return "battery.75"
+        case 26...50: return "battery.50"
+        case 11...25: return "battery.25"
+        default: return "battery.0"
+        }
+    }
+
     var body: some View {
         let textColor = Color(hex: state.textColorHex)
         let design = state.fontStyle.design
@@ -147,19 +157,19 @@ struct IslandMetricView: View {
                 BatteryGaugeView(level: state.batteryLevel, isCharging: state.isCharging, compact: compact)
             }
         case .system:
-            // Viên pin xanh như trong ảnh; dạng thu gọn chỉ còn phần trăm.
-            HStack(spacing: 2) {
-                if state.isCharging {
-                    Image(systemName: "bolt.fill")
-                        .font(.system(size: compact ? 8 : 10, weight: .bold))
-                }
-                Text(compact ? "\(state.batteryLevel)%" : "Battery:\(state.batteryLevel)%")
+            // Viên pin xanh: chỉ icon pin + phần trăm. Chữ "Battery:85%"
+            // dài quá nên bị cụm phải đảo cắt thành "B..." trên máy thật.
+            HStack(spacing: 3) {
+                Image(systemName: state.isCharging ? "bolt.fill" : batterySymbol)
+                    .font(.system(size: compact ? 9 : 11, weight: .bold))
+                Text("\(state.batteryLevel)%")
                     .font(.system(size: compact ? 11 : 12, weight: .bold, design: .rounded))
                     .lineLimit(1)
             }
+            .fixedSize(horizontal: true, vertical: false)
             .foregroundColor(.white)
-            .padding(.horizontal, compact ? 5 : 8)
-            .padding(.vertical, compact ? 2 : 4)
+            .padding(.horizontal, compact ? 5 : 7)
+            .padding(.vertical, compact ? 2 : 3)
             .background(state.batteryLevel <= 20 && !state.isCharging ? Color.red : Color.green)
             .clipShape(Capsule())
         }
@@ -350,6 +360,30 @@ struct IslandCardSurface<S: InsettableShape>: View {
     }
 }
 
+// Nền tấm dưới đảo mở rộng: skin nếu đã chọn, không thì kính Liquid Glass cũ.
+struct IslandPanelBackground: View {
+    let state: MyIslandAttributes.ContentState
+    var body: some View {
+        if state.activeSkin == .none {
+            ExpandedGlassPanelSurface(state: state, cornerRadius: 18)
+        } else {
+            IslandSkinBackground(skin: state.activeSkin, cornerRadius: 18)
+        }
+    }
+}
+
+// Nền viên cụm trái/phải camera khi mở rộng.
+struct IslandPillBackground: View {
+    let state: MyIslandAttributes.ContentState
+    var body: some View {
+        if state.activeSkin == .none {
+            IslandCardSurface(state: state, shape: Capsule(), isOuterPill: true)
+        } else {
+            IslandSkinBackground(skin: state.activeSkin, cornerRadius: 999)
+        }
+    }
+}
+
 struct DynamicIslandWidgetLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: MyIslandAttributes.self) { context in
@@ -495,9 +529,15 @@ struct DynamicIslandWidgetLiveActivity: Widget {
                 }
             }
             .padding()
-            .background(IslandBackgroundFill(state: state))
+            .background {
+                if state.activeSkin == .none {
+                    IslandBackgroundFill(state: state)
+                } else {
+                    IslandSkinBackground(skin: state.activeSkin, cornerRadius: 22)
+                }
+            }
             .overlay {
-                if state.bgStyle == .glass {
+                if state.activeSkin == .none && state.bgStyle == .glass {
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .strokeBorder(
                             LinearGradient(
@@ -515,18 +555,22 @@ struct DynamicIslandWidgetLiveActivity: Widget {
                 }
             }
             .activityBackgroundTint(
-                state.bgStyle == .glass
-                ? Color(hex: state.bgColorHex).opacity(0.16)
-                : Color(hex: state.bgColorHex)
+                state.activeSkin != .none
+                ? Color.black
+                : (state.bgStyle == .glass
+                    ? Color(hex: state.bgColorHex).opacity(0.16)
+                    : Color(hex: state.bgColorHex))
             )
 
         } dynamicIsland: { context in
             let state = context.state
             let iconColor = Color(hex: state.iconColorHex)
             let textColor = Color(hex: state.textColorHex)
-            let keylineColor: Color? = state.useKeyline
-                ? Color(hex: state.keylineColorHex)
-                : Color(hex: state.bgColorHex).opacity(0.85)
+            let keylineColor: Color? = state.activeSkin != .none
+                ? state.activeSkin.accentColor
+                : (state.useKeyline
+                    ? Color(hex: state.keylineColorHex)
+                    : Color(hex: state.bgColorHex).opacity(0.85))
 
             return DynamicIsland {
                 // Cụm TRÁI camera: Khung vuông bo góc đồng tâm khi chọn ảnh vuông, tròn khi chọn Avatar/Icon
@@ -545,7 +589,7 @@ struct DynamicIslandWidgetLiveActivity: Widget {
                                     isOuterPill: true
                                 )
                             } else {
-                                IslandCardSurface(state: state, shape: Capsule(), isOuterPill: true)
+                                IslandPillBackground(state: state)
                             }
                         }
                         .padding(.leading, 2)
@@ -586,20 +630,22 @@ struct DynamicIslandWidgetLiveActivity: Widget {
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(IslandCardSurface(state: state, shape: Capsule(), isOuterPill: true))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(IslandPillBackground(state: state))
                     .padding(.trailing, 2)
                 }
 
                 // Thân Đảo mở rộng: Tự động co gọn bố cục khi bật Phím tắt App / Checklist để không bị cắt tên
                 DynamicIslandExpandedRegion(.bottom) {
                     if state.mode == .system {
-                        SystemInfoGridView(state: state)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
+                        // dense: lưới thấp lại để cả hai hàng nằm trọn trong
+                        // đảo, không bị cắt hàng dưới như bản đầu.
+                        SystemInfoGridView(state: state, dense: true)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
                             .frame(maxWidth: .infinity)
-                            .background(ExpandedGlassPanelSurface(state: state, cornerRadius: 18))
+                            .background(IslandPanelBackground(state: state))
                     } else {
                     let hasTitle = !state.expandedTitle.trimmingCharacters(in: .whitespaces).isEmpty
                     let hasSubtitle = !state.expandedSubtitle.trimmingCharacters(in: .whitespaces).isEmpty
@@ -754,15 +800,34 @@ struct DynamicIslandWidgetLiveActivity: Widget {
                     .padding(.horizontal, 10)
                     .padding(.vertical, isDense ? 6 : 10)
                     .frame(maxWidth: .infinity)
-                    .background(ExpandedGlassPanelSurface(state: state, cornerRadius: 18))
+                    .background(IslandPanelBackground(state: state))
                     }
                 }
             } compactLeading: {
                 IslandIconView(state: state, size: 20)
+                    .padding(2)
+                    .background {
+                        if state.activeSkin != .none {
+                            IslandSkinBackground(skin: state.activeSkin, cornerRadius: 999)
+                        }
+                    }
             } compactTrailing: {
                 IslandMetricView(state: state, compact: true)
+                    .padding(.horizontal, state.activeSkin == .none ? 0 : 4)
+                    .padding(.vertical, state.activeSkin == .none ? 0 : 1)
+                    .background {
+                        if state.activeSkin != .none {
+                            IslandSkinBackground(skin: state.activeSkin, cornerRadius: 999)
+                        }
+                    }
             } minimal: {
                 IslandIconView(state: state, size: 20)
+                    .padding(2)
+                    .background {
+                        if state.activeSkin != .none {
+                            IslandSkinBackground(skin: state.activeSkin, cornerRadius: 999)
+                        }
+                    }
             }
             .keylineTint(keylineColor)
         }
